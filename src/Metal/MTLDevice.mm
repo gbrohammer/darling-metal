@@ -652,10 +652,10 @@ void MTLRemoveDeviceObserver(id<NSObject> observer) {
 	return [self newRenderPipelineStateWithDescriptor: descriptor options: MTLPipelineOptionNone reflection: nil error: error];
 }
 
-- (id<MTLRenderPipelineState>)newRenderPipelineStateWithDescriptor: (MTLRenderPipelineDescriptor*)descriptor
-                                                           options: (MTLPipelineOption)options
-                                                        reflection: (MTLAutoreleasedRenderPipelineReflection*)reflection
-                                                             error: (NSError**)error
+- (id<MTLRenderPipelineState>)_newRenderPipelineStateWithDescriptor: (MTLRenderPipelineDescriptor*)descriptor
+                                                            options: (MTLPipelineOption)options
+                                                         reflection: (MTLAutoreleasedRenderPipelineReflection*)reflection
+                                                              error: (NSError**)error
 {
 	if (reflection) {
 		*reflection = nil;
@@ -825,9 +825,9 @@ static size_t iosurfacePixelSize(MTLPixelFormat format)
 // plane's memory itself. Otherwise (the host or its driver cannot share memory that way, or it
 // was turned off) the texture holds a copy, which MTLIOSurfaceCopy keeps in step with the
 // plane: uploaded before GPU use after CPU writes, and written back on lock.
-- (id<MTLTexture>)newTextureWithDescriptor: (MTLTextureDescriptor*)descriptor
-                                 iosurface: (IOSurfaceRef)iosurface
-                                     plane: (NSUInteger)plane
+- (id<MTLTexture>)_newTextureWithDescriptor: (MTLTextureDescriptor*)descriptor
+                                  iosurface: (IOSurfaceRef)iosurface
+                                      plane: (NSUInteger)plane
 {
 	if (descriptor == nil || iosurface == NULL) {
 		return nil;
@@ -885,6 +885,74 @@ static size_t iosurfacePixelSize(MTLPixelFormat format)
 	                                         iosurface: iosurface
 	                                             plane: plane
 	                                              copy: copy];
+}
+
+// DARLING_METAL_DEBUG=1 logs, to stderr, the libraries compiled from source, the textures made over an
+// IOSurface plane and the render pipelines, with what failed: an application that keeps going after one of
+// these fails (Microsoft Teams' video renderer) otherwise just shows nothing.
+static BOOL MTLDebugLogging(void)
+{
+	static BOOL enabled;
+	static dispatch_once_t once;
+	dispatch_once(&once, ^{ enabled = getenv("DARLING_METAL_DEBUG") != NULL; });
+	return enabled;
+}
+
+- (id<MTLTexture>)newTextureWithDescriptor: (MTLTextureDescriptor*)descriptor
+                                 iosurface: (IOSurfaceRef)iosurface
+                                     plane: (NSUInteger)plane
+{
+	id<MTLTexture> texture = [self _newTextureWithDescriptor: descriptor iosurface: iosurface plane: plane];
+	if (MTLDebugLogging()) {
+		OSType f = iosurface ? IOSurfaceGetPixelFormat(iosurface) : 0;
+		fprintf(stderr, "Metal: texture %lux%lu format %lu usage %lu over IOSurface %p '%c%c%c%c' plane %lu (%zux%zu, %zu bytes/element) -> %s\n",
+		        (unsigned long) descriptor.width, (unsigned long) descriptor.height, (unsigned long) descriptor.pixelFormat,
+		        (unsigned long) descriptor.usage, iosurface, (char) (f >> 24), (char) (f >> 16), (char) (f >> 8), (char) f,
+		        (unsigned long) plane, iosurface ? IOSurfaceGetWidthOfPlane(iosurface, plane) : 0,
+		        iosurface ? IOSurfaceGetHeightOfPlane(iosurface, plane) : 0,
+		        iosurface ? IOSurfaceGetBytesPerElementOfPlane(iosurface, plane) : 0, texture ? "ok" : "FAILED");
+	}
+	return texture;
+}
+
+- (id<MTLRenderPipelineState>)newRenderPipelineStateWithDescriptor: (MTLRenderPipelineDescriptor*)descriptor
+                                                           options: (MTLPipelineOption)options
+                                                        reflection: (MTLAutoreleasedRenderPipelineReflection*)reflection
+                                                             error: (NSError**)error
+{
+	NSError* local = nil;
+	id<MTLRenderPipelineState> state = [self _newRenderPipelineStateWithDescriptor: descriptor options: options
+	                                                                     reflection: reflection error: error ?: &local];
+	if (MTLDebugLogging()) {
+		NSMutableString* formats = [NSMutableString string];
+		for (NSUInteger i = 0; i < 8; i++) {
+			MTLPixelFormat format = descriptor.colorAttachments[i].pixelFormat;
+			if (format != MTLPixelFormatInvalid) {
+				[formats appendFormat: @" color%lu=%lu%@", (unsigned long) i, (unsigned long) format,
+				                       descriptor.colorAttachments[i].blendingEnabled ? @"+blend" : @""];
+			}
+		}
+		NSError* reported = error ? *error : local;
+		fprintf(stderr, "Metal: render pipeline %s / %s%s -> %s%s\n", descriptor.vertexFunction.name.UTF8String ?: "-",
+		        descriptor.fragmentFunction.name.UTF8String ?: "-", formats.UTF8String, state ? "ok" : "FAILED: ",
+		        state ? "" : reported.localizedDescription.UTF8String ?: "(no error)");
+	}
+	return state;
+}
+
+- (id<MTLLibrary>)newLibraryWithSource: (NSString*)source
+                               options: (MTLCompileOptions*)options
+                                 error: (NSError**)error
+{
+	NSError* local = nil;
+	id<MTLLibrary> library = [self _newLibraryWithSource: source options: options error: error ?: &local];
+	if (MTLDebugLogging()) {
+		NSError* reported = error ? *error : local;
+		fprintf(stderr, "Metal: library from %lu bytes of source (%s) -> %s%s\n", (unsigned long) source.length,
+		        library ? [[library.functionNames componentsJoinedByString: @","] UTF8String] : "",
+		        library ? "ok" : "FAILED: ", library ? "" : reported.localizedDescription.UTF8String ?: "(no error)");
+	}
+	return library;
 }
 
 - (id<MTLSamplerState>)newSamplerStateWithDescriptor: (MTLSamplerDescriptor*)descriptor
@@ -1138,9 +1206,9 @@ static size_t iosurfacePixelSize(MTLPixelFormat format)
 	return [[MTLLibraryInternal alloc] initWithLibrary: lib device: self contents: bytes length: length];
 }
 
-- (id<MTLLibrary>)newLibraryWithSource: (NSString*)source
-                               options: (MTLCompileOptions*)options
-                                 error: (NSError**)error
+- (id<MTLLibrary>)_newLibraryWithSource: (NSString*)source
+                                options: (MTLCompileOptions*)options
+                                  error: (NSError**)error
 {
 	if (source == nil) {
 		if (error) {
