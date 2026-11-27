@@ -248,6 +248,8 @@ void MTLRemoveDeviceObserver(id<NSObject> observer) {
 	[observer release];
 };
 
+static BOOL MTLDebugLogging(void);
+
 @implementation MTLDeviceInternal
 
 #if DARLING_METAL_ENABLED
@@ -425,12 +427,42 @@ void MTLRemoveDeviceObserver(id<NSObject> observer) {
 
 - (BOOL)supportsFamily: (MTLGPUFamily)gpuFamily
 {
-	return MTLDeviceInfo::supportsFamily(gpuFamily);
+	BOOL supported = MTLDeviceInfo::supportsFamily(gpuFamily);
+	if (MTLDebugLogging()) {
+		fprintf(stderr, "Metal: supportsFamily: %ld -> %s\n", (long) gpuFamily, supported ? "YES" : "NO");
+	}
+	return supported;
 }
 
 - (BOOL)supportsFeatureSet: (MTLFeatureSet)featureSet
 {
-	return MTLDeviceInfo::supportsFeatureSet(featureSet);
+	BOOL supported = MTLDeviceInfo::supportsFeatureSet(featureSet);
+	if (MTLDebugLogging()) {
+		fprintf(stderr, "Metal: supportsFeatureSet: %ld -> %s\n", (long) featureSet, supported ? "YES" : "NO");
+	}
+	return supported;
+}
+
+// With DARLING_METAL_DEBUG, a selector a caller asks the device about that it lacks is logged, once: an
+// application that checks for a method before using a GPU path takes another path without saying so.
+- (BOOL)respondsToSelector: (SEL)selector
+{
+	BOOL responds = [super respondsToSelector: selector];
+	if (!responds && MTLDebugLogging()) {
+		static NSMutableSet* logged;
+		static dispatch_once_t once;
+		dispatch_once(&once, ^{ logged = [NSMutableSet new]; });
+		NSString* name = NSStringFromSelector(selector);
+		BOOL first;
+		@synchronized (logged) {
+			first = ![logged containsObject: name];
+			[logged addObject: name];
+		}
+		if (first) {
+			fprintf(stderr, "Metal: the device was asked for -%s, which it does not implement\n", name.UTF8String);
+		}
+	}
+	return responds;
 }
 
 - (BOOL)supportsRasterizationRateMapWithLayerCount: (NSUInteger)layerCount
