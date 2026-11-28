@@ -21,6 +21,11 @@
 #import <Metal/MTLSamplerStateInternal.h>
 #import <Metal/MTLEventInternal.h>
 #import <Metal/MTLFenceInternal.h>
+#include <errno.h>
+#include <limits.h>
+#include <stdio.h>
+#include <string.h>
+#include <unistd.h>
 #import <Metal/MTLDepthStencilDescriptorInternal.h>
 #import <Metal/MTLDeviceInfo.h>
 #import <Metal/MTLCompileOptions.h>
@@ -972,10 +977,37 @@ static BOOL MTLDebugLogging(void)
 	return state;
 }
 
+// DARLING_METAL_DUMP_SOURCE=<directory>: every MSL source an app compiles is written there as
+// msl-<FNV-1a hash>.metal, to replay through mslc outside the app (Dawn and ANGLE generate theirs).
+static void MTLDumpSource(NSString* source)
+{
+	const char* directory = getenv("DARLING_METAL_DUMP_SOURCE");
+	const char* text = source.UTF8String;
+	if (!directory || !*directory || !text) {
+		return;
+	}
+	uint64_t hash = 0xcbf29ce484222325ull;
+	for (const char* c = text; *c; ++c) {
+		hash = (hash ^ (uint8_t) *c) * 0x100000001b3ull;
+	}
+	char path[PATH_MAX];
+	snprintf(path, sizeof(path), "%s/msl-%016llx.metal", directory, (unsigned long long) hash);
+	if (access(path, F_OK) == 0) {
+		return;
+	}
+	if (FILE* file = fopen(path, "w")) {
+		fputs(text, file);
+		fclose(file);
+	} else {
+		fprintf(stderr, "Metal: cannot write %s: %s\n", path, strerror(errno));
+	}
+}
+
 - (id<MTLLibrary>)newLibraryWithSource: (NSString*)source
                                options: (MTLCompileOptions*)options
                                  error: (NSError**)error
 {
+	MTLDumpSource(source);
 	NSError* local = nil;
 	id<MTLLibrary> library = [self _newLibraryWithSource: source options: options error: error ?: &local];
 	if (MTLDebugLogging()) {
