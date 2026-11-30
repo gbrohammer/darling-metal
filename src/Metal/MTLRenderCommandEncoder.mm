@@ -790,6 +790,8 @@ MTL_UNSUPPORTED_CLASS
 - (void)setColorStoreAction: (MTLStoreAction)storeAction
                     atIndex: (NSUInteger)colorAttachmentIndex
 {
+	if (getenv("DARLING_METAL_DEBUG"))
+		fprintf(stderr, "Metal: render encoder %p color%lu store action now %lu\n", self, (unsigned long)colorAttachmentIndex, (unsigned long)storeAction);
 	_encoder->setColorStoreAction(static_cast<Indium::StoreAction>(storeAction), colorAttachmentIndex);
 }
 

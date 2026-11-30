@@ -976,6 +976,7 @@ static BOOL MTLDebugLogging(void)
 				                       descriptor.colorAttachments[i].blendingEnabled ? @"+blend" : @""];
 			}
 		}
+		[formats appendFormat: @" samples=%lu", (unsigned long) descriptor.rasterSampleCount];
 		NSError* reported = error ? *error : local;
 		fprintf(stderr, "Metal: render pipeline %s / %s%s -> %s%s\n", descriptor.vertexFunction.name.UTF8String ?: "-",
 		        descriptor.fragmentFunction.name.UTF8String ?: "-", formats.UTF8String, state ? "ok" : "FAILED: ",
@@ -1004,6 +1005,31 @@ static void MTLDumpSource(NSString* source)
 	}
 	if (FILE* file = fopen(path, "w")) {
 		fputs(text, file);
+		fclose(file);
+	} else {
+		fprintf(stderr, "Metal: cannot write %s: %s\n", path, strerror(errno));
+	}
+}
+
+// The same for the compiled libraries an app loads (metallib-<hash>.metallib): ANGLE's helper library, which
+// Iridium translates, can then be translated and run outside the app (indium's mtl2spv and tests).
+static void MTLDumpLibrary(const void* bytes, size_t length)
+{
+	const char* directory = getenv("DARLING_METAL_DUMP_SOURCE");
+	if (!directory || !*directory || !bytes || !length) {
+		return;
+	}
+	uint64_t hash = 0xcbf29ce484222325ull;
+	for (size_t i = 0; i < length; ++i) {
+		hash = (hash ^ ((const uint8_t*) bytes)[i]) * 0x100000001b3ull;
+	}
+	char path[PATH_MAX];
+	snprintf(path, sizeof(path), "%s/metallib-%016llx.metallib", directory, (unsigned long long) hash);
+	if (access(path, F_OK) == 0) {
+		return;
+	}
+	if (FILE* file = fopen(path, "wb")) {
+		fwrite(bytes, 1, length, file);
 		fclose(file);
 	} else {
 		fprintf(stderr, "Metal: cannot write %s: %s\n", path, strerror(errno));
@@ -1265,6 +1291,7 @@ static void MTLDumpSource(NSString* source)
 	if (error) {
 		*error = nil;
 	}
+	MTLDumpLibrary(bytes, length);
 	auto lib = MTLCallIndium(error, MTLLibraryErrorCompileFailure, [&]() {
 		return _device->newLibrary(bytes, length);
 	});

@@ -266,8 +266,29 @@ static CFTimeInterval MTLLoadTime(uint64_t* slot)
 	note(renderPassDescriptor.stencilAttachment);
 }
 
+// With DARLING_METAL_DEBUG, each render pass's color attachments: what is drawn to, how it is loaded and stored,
+// and where it is resolved.
+static void logRenderPass(MTLRenderPassDescriptor* descriptor)
+{
+	static int enabled = -1;
+	if (enabled < 0)
+		enabled = getenv("DARLING_METAL_DEBUG") != NULL;
+	if (!enabled)
+		return;
+	for (NSUInteger i = 0; i < 8; i++) {
+		MTLRenderPassColorAttachmentDescriptor* color = descriptor.colorAttachments[i];
+		if (color.texture == nil)
+			continue;
+		fprintf(stderr, "Metal: render pass color%lu %p %lux%lu samples %lu format %lu load %lu store %lu resolve %p (samples %lu)\n",
+		        (unsigned long)i, color.texture, (unsigned long)color.texture.width, (unsigned long)color.texture.height,
+		        (unsigned long)color.texture.sampleCount, (unsigned long)color.texture.pixelFormat, (unsigned long)color.loadAction,
+		        (unsigned long)color.storeAction, color.resolveTexture, (unsigned long)color.resolveTexture.sampleCount);
+	}
+}
+
 - (id<MTLRenderCommandEncoder>)renderCommandEncoderWithDescriptor: (MTLRenderPassDescriptor*)renderPassDescriptor
 {
+	logRenderPass(renderPassDescriptor);
 	auto encoder = _commandBuffer->renderCommandEncoder([renderPassDescriptor asIndiumDescriptor]);
 	if (!encoder) {
 		return nil;
