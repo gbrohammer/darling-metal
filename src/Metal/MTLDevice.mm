@@ -828,7 +828,14 @@ static BOOL MTLDebugLogging(void);
 	std::shared_ptr<Indium::Texture> texture;
 	try {
 		texture = _device->newTexture([descriptor asIndiumDescriptor]);
-	} catch (const std::exception&) {
+	} catch (const std::exception& error) {
+		if (MTLDebugLogging()) {
+			fprintf(stderr, "Metal: texture type %lu %lux%lux%lu format %lu samples %lu mips %lu usage %lu storage %lu -> FAILED: %s\n",
+			        (unsigned long)descriptor.textureType, (unsigned long)descriptor.width, (unsigned long)descriptor.height,
+			        (unsigned long)descriptor.depth, (unsigned long)descriptor.pixelFormat, (unsigned long)descriptor.sampleCount,
+			        (unsigned long)descriptor.mipmapLevelCount, (unsigned long)descriptor.usage,
+			        (unsigned long)descriptor.storageMode, error.what());
+		}
 		return nil;
 	}
 	if (!texture) {
