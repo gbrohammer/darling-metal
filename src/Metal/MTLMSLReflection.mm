@@ -385,6 +385,16 @@ bool MTLReadMSLReflection(const char* document, size_t length,
 			functionReflection.gridSizeSpecializationIDs = ids;
 		}
 
+		// the specialization constant that get_num_samples() reads, which a render pipeline sets to its sample count
+		id sampleCountID = [entryObject objectForKey: @"sample_count_spec_id"];
+		if (sampleCountID != nil) {
+			if (![sampleCountID isKindOfClass: [NSNumber class]] || [sampleCountID longLongValue] < 0 || [sampleCountID longLongValue] > UINT32_MAX) {
+				outError = MTLReflectionError(@"mslc's reflection has a sample_count_spec_id that is not a specialization ID");
+				return false;
+			}
+			functionReflection.sampleCountSpecializationID = (uint32_t)[sampleCountID longLongValue];
+		}
+
 		NSString* entryPoint = nil;
 		if (!MTLReadString(entryObject, @"name", entryPoint) || [entryPoint length] == 0) {
 			if (!MTLReadString(entryObject, @"entry_point", entryPoint) || [entryPoint length] == 0) {
