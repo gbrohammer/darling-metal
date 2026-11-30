@@ -148,7 +148,6 @@ destinationBytesPerImage: (NSUInteger)destinationBytesPerImage
 	           sourceLevel: sourceLevel
 	          sourceOrigin: sourceOrigin
 	            sourceSize: sourceSize
-	        sourceOptions: MTLBlitOptionNone
 	              toBuffer: destinationBuffer
 	     destinationOffset: destinationOffset
 	    destinationBytesPerRow: destinationBytesPerRow
@@ -161,15 +160,15 @@ destinationBytesPerImage: (NSUInteger)destinationBytesPerImage
              sourceLevel: (NSUInteger)sourceLevel
             sourceOrigin: (MTLOrigin)sourceOrigin
               sourceSize: (MTLSize)sourceSize
-          sourceOptions: (MTLBlitOption)sourceOptions
                 toBuffer: (id<MTLBuffer>)destinationBuffer
        destinationOffset: (NSUInteger)destinationOffset
   destinationBytesPerRow: (NSUInteger)destinationBytesPerRow
 destinationBytesPerImage: (NSUInteger)destinationBytesPerImage
                options: (MTLBlitOption)options
 {
-	// indium takes a single option set for the whole copy, and it has no way to
-	// express the source-side options, so those are dropped here.
+	// The selector is the one MTLBlitCommandEncoder.h declares. Its documentation comment names it with a
+	// "sourceOptions:" part that the declaration does not have (macOS 27.2 SDK), which this method used to
+	// follow, so callers of the real one (Dawn's texture-to-buffer copies) got "unrecognized selector".
 	_encoder->copy(MTLTextureGetIndium(sourceTexture), sourceSlice, sourceLevel,
 	               MTLOriginToIndium(sourceOrigin), MTLSizeToIndium(sourceSize),
 	               MTLBufferGetIndium(destinationBuffer), destinationOffset,

@@ -75,7 +75,6 @@ destinationBytesPerImage: (NSUInteger)destinationBytesPerImage;
              sourceLevel: (NSUInteger)sourceLevel
             sourceOrigin: (MTLOrigin)sourceOrigin
               sourceSize: (MTLSize)sourceSize
-          sourceOptions: (MTLBlitOption)sourceOptions
                 toBuffer: (id<MTLBuffer>)destinationBuffer
        destinationOffset: (NSUInteger)destinationOffset
   destinationBytesPerRow: (NSUInteger)destinationBytesPerRow
