@@ -142,6 +142,9 @@ MTL_EXPORT
 - (void)useResidencySets: (const id<MTLResidencySet> __nonnull[__nonnull])residencySets
                    count: (NSUInteger)count;
 
+// Names for Metal's tools around the command buffer's work; they change nothing.
+- (void)pushDebugGroup: (NSString*)string;
+- (void)popDebugGroup;
 
 @end
 

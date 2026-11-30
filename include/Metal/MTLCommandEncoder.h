@@ -30,6 +30,11 @@ typedef NS_OPTIONS(NSUInteger, MTLBarrierScope) {
 
 - (void)endEncoding;
 
+// Names for Metal's tools around the encoder's commands; they change nothing.
+- (void)insertDebugSignpost: (NSString*)string;
+- (void)pushDebugGroup: (NSString*)string;
+- (void)popDebugGroup;
+
 @end
 
 METAL_DECLARATIONS_END
